@@ -3,6 +3,7 @@
 import { useState } from "react";
 import NetworkBuilder from "../components/NetworkBuilder";
 import DataUploader from "../components/DataUploader";
+import PredictionPanel from "../components/PredictionPanel";
 import {
   LineChart,
   Line,
@@ -329,13 +330,13 @@ function analyzeTraining(history, valHistory) {
     valAccGap = trainAccEnd - valAccEnd;
   }
 
-  const trainImproved = trainLossRelDrop > 0.2; // >20% reduction
+  const trainImproved = trainLossRelDrop > 0.2;
   const trainVeryGood = trainAccEnd > 0.9;
 
   const hasVal = valHistory && valHistory.length === history.length;
   const valImproved = hasVal && valLossRelDrop > 0.1;
-  const valWorse = hasVal && valLossDrop < -0.05; // final loss > start loss by >5%
-  const overfitGap = hasVal && valAccGap > 0.15; // 15 percentage-point gap
+  const valWorse = hasVal && valLossDrop < -0.05;
+  const overfitGap = hasVal && valAccGap > 0.15;
 
   const trainLowAcc = trainAccEnd < 0.6;
   const valLowAcc = hasVal && valAccEnd < 0.6;
@@ -343,7 +344,6 @@ function analyzeTraining(history, valHistory) {
   const unstableLoss =
     lastTrain.loss > firstTrain.loss * 2 && lastTrain.loss > 2.0;
 
-  // Unstable / diverging
   if (unstableLoss) {
     return {
       status: "unstable",
@@ -360,7 +360,6 @@ function analyzeTraining(history, valHistory) {
     };
   }
 
-  // Overfitting
   if (hasVal && trainImproved && (valWorse || overfitGap)) {
     const positives = [
       "The model is learning patterns in the training data (training loss decreases and accuracy is high).",
@@ -387,7 +386,6 @@ function analyzeTraining(history, valHistory) {
     };
   }
 
-  // Underfitting
   if (trainLowAcc && (!hasVal || valLowAcc) && !trainImproved) {
     return {
       status: "underfitting",
@@ -404,7 +402,6 @@ function analyzeTraining(history, valHistory) {
     };
   }
 
-  // Good / healthy training
   if (hasVal && trainImproved && valImproved && (!overfitGap || valAccGap < 0.1)) {
     return {
       status: "good_fit",
@@ -424,7 +421,6 @@ function analyzeTraining(history, valHistory) {
     };
   }
 
-  // Default / mixed case
   const defaultPositives = [];
   if (trainImproved) {
     defaultPositives.push(
@@ -471,8 +467,7 @@ function TrainingDiagnostics({
       "bg-amber-500/20 text-amber-200 border border-amber-500/40",
     underfitting: "bg-sky-500/20 text-sky-200 border border-sky-500/40",
     unstable: "bg-rose-500/20 text-rose-200 border border-rose-500/40",
-    mixed:
-      "bg-slate-700/40 text-slate-200 border border-slate-600/50",
+    mixed: "bg-slate-700/40 text-slate-200 border border-slate-600/50",
   };
 
   const badgeText = {
@@ -541,9 +536,7 @@ function TrainingDiagnostics({
         </span>
         <span>
           Epochs:{" "}
-          <span className="font-semibold">
-            {training?.epochs ?? "?"}
-          </span>
+          <span className="font-semibold">{training?.epochs ?? "?"}</span>
         </span>
         <span>
           LR:{" "}
@@ -879,10 +872,10 @@ export default function HomePage() {
                             className="w-full rounded-lg border border-slate-700 bg-slate-900 px-2 py-1 text-xs text-slate-100"
                           />
                           <p className="text-[10px] text-slate-500">
-                            More epochs mean the model sees the data more
-                            times. <span className="font-semibold">Good</span>{" "}
-                            for underfitting models; too many can overfit and
-                            just memorize training data.
+                            More epochs mean the model sees the data more times.{" "}
+                            <span className="font-semibold">Good</span> for
+                            underfitting models; too many can overfit and just
+                            memorize training data.
                           </p>
                         </label>
 
@@ -1008,9 +1001,9 @@ export default function HomePage() {
                     CSV.
                   </p>
                   <p className="text-slate-400">
-                    Use the Dataset card below to upload data and choose
-                    the label column. Then click &quot;Train&quot; to run
-                    the experiment.
+                    Use the Dataset card below to upload data and choose the
+                    label column. Then click &quot;Train&quot; to run the
+                    experiment.
                   </p>
                 </div>
               )}
@@ -1021,24 +1014,22 @@ export default function HomePage() {
                     <>
                       <p>
                         Model: input size 8 → Dense layers →{" "}
-                        {builderConfig?.num_classes ?? 3}-class
-                        output.
+                        {builderConfig?.num_classes ?? 3}-class output.
                       </p>
                       <p>
-                        In NN mode with a CSV, numeric columns become
-                        features and the label column should be an integer
-                        class (0..num_classes-1).
+                        In NN mode with a CSV, numeric columns become features
+                        and the label column should be an integer class
+                        (0..num_classes-1).
                       </p>
                     </>
                   ) : (
                     <>
                       <p>
-                        Model: scikit-learn classifier trained on your
-                        CSV.
+                        Model: scikit-learn classifier trained on your CSV.
                       </p>
                       <p>
-                        Numeric features only; non-numerics are treated as
-                        0 in this prototype.
+                        Numeric features only; non-numerics are treated as 0 in
+                        this prototype.
                       </p>
                     </>
                   )}
@@ -1061,8 +1052,7 @@ export default function HomePage() {
 
               {error && (
                 <div className="mt-2 rounded-xl border border-red-500/40 bg-red-900/30 px-3 py-2 text-sm text-red-100">
-                  <span className="font-semibold">Error:</span>{" "}
-                  {error}
+                  <span className="font-semibold">Error:</span> {error}
                 </div>
               )}
             </div>
@@ -1117,8 +1107,8 @@ export default function HomePage() {
 
               {!hasHistory && !loading && !error && (
                 <p className="text-sm text-slate-400">
-                  Choose a mode, (optionally) upload a CSV, then train to
-                  see loss and accuracy.
+                  Choose a mode, (optionally) upload a CSV, then train to see
+                  loss and accuracy.
                 </p>
               )}
               {loading && (
@@ -1176,9 +1166,7 @@ export default function HomePage() {
                                     : "bg-slate-900/10"
                                 }
                               >
-                                <td className="px-3 py-1.5">
-                                  {row.epoch}
-                                </td>
+                                <td className="px-3 py-1.5">{row.epoch}</td>
                                 <td className="px-3 py-1.5">
                                   {row.loss.toFixed(4)}
                                 </td>
@@ -1223,7 +1211,7 @@ export default function HomePage() {
                     ? "Layer insights"
                     : "Feature insights"}
                 </span>
-                <span className="text-[0.7rem] uppercase tracking-wide text-slate-400">
+              <span className="text-[0.7rem] uppercase tracking-wide text-slate-400">
                   Weights &amp; activations
                 </span>
               </h2>
@@ -1252,18 +1240,14 @@ export default function HomePage() {
                           {layer.name}
                         </span>
                         <span className="text-[10px] uppercase tracking-wide text-slate-500">
-                          abs max ≈{" "}
-                          {layer.weights_abs_max.toFixed(3)}
+                          abs max ≈ {layer.weights_abs_max.toFixed(3)}
                         </span>
                       </div>
                       <div className="flex items-center justify-between text-[11px] text-slate-400">
                         <span>
-                          weights mean ≈{" "}
-                          {layer.weights_mean.toFixed(3)}
+                          weights mean ≈ {layer.weights_mean.toFixed(3)}
                         </span>
-                        <span>
-                          σ ≈ {layer.weights_std.toFixed(3)}
-                        </span>
+                        <span>σ ≈ {layer.weights_std.toFixed(3)}</span>
                       </div>
                       <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-800">
                         <div
@@ -1274,13 +1258,11 @@ export default function HomePage() {
                       {mode === "neural_net" && (
                         <div className="flex justify-between text-[11px] text-slate-400">
                           <span>
-                            act min:{" "}
-                            {layer.activation_min.toFixed(3)} ·
-                            max: {layer.activation_max.toFixed(3)}
+                            act min: {layer.activation_min.toFixed(3)} · max:{" "}
+                            {layer.activation_max.toFixed(3)}
                           </span>
                           <span>
-                            σ:{" "}
-                            {layer.activation_std.toFixed(3)}
+                            σ: {layer.activation_std.toFixed(3)}
                           </span>
                         </div>
                       )}
@@ -1303,41 +1285,45 @@ export default function HomePage() {
                           : "Feature importance"}
                         :
                       </span>{" "}
-                      larger absolute values usually mean that
-                      layer/feature has a stronger influence on the
-                      model&apos;s predictions. Small values suggest
-                      it&apos;s less influential.
+                      larger absolute values usually mean that layer/feature has
+                      a stronger influence on the model&apos;s predictions.
+                      Small values suggest it&apos;s less influential.
                     </p>
                     {mode === "neural_net" ? (
                       <p className="text-[11px] text-slate-300">
-                        <span className="font-semibold">
-                          Activations:
-                        </span>{" "}
-                        these summaries show what happens to a sample
-                        as it flows through the network. Very small
-                        ranges (all near zero) can indicate &quot;dead&quot;
-                        neurons; very large values may indicate
-                        exploding activations.
+                        <span className="font-semibold">Activations:</span> these
+                        summaries show what happens to a sample as it flows
+                        through the network. Very small ranges (all near zero)
+                        can indicate &quot;dead&quot; neurons; very large values
+                        may indicate exploding activations.
                       </p>
                     ) : (
                       <p className="text-[11px] text-slate-300">
-                        In classic ML mode, each card represents a
-                        feature. A higher importance magnitude
-                        suggests that feature is more relevant in how
-                        the model separates classes.
+                        In classic ML mode, each card represents a feature. A
+                        higher importance magnitude suggests that feature is more
+                        relevant in how the model separates classes.
                       </p>
                     )}
                     <p className="text-[11px] text-slate-400">
-                      Use these panels as a rough diagnostic tool, not
-                      absolute truth. They&apos;re meant to help you
-                      build intuition for how architecture,
-                      preprocessing, and training choices affect what
-                      the model learns.
+                      Use these panels as a rough diagnostic tool, not absolute
+                      truth. They&apos;re meant to help you build intuition for
+                      how architecture, preprocessing, and training choices
+                      affect what the model learns.
                     </p>
                   </div>
                 </div>
               )}
             </div>
+
+            {/* Prediction playground */}
+            <PredictionPanel
+              mode={mode}
+              datasetConfig={datasetConfig}
+              builderConfig={builderConfig}
+              preprocess={preprocess}
+              compileCfg={compileCfg}
+              training={training}
+            />
           </div>
         </section>
       </div>

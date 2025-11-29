@@ -2,163 +2,265 @@
 
 import { useState } from "react";
 
+function parseCsv(text) {
+  // Very simple CSV parser: header + rows, comma-separated, no quotes/escapes.
+  const lines = text.split(/\r?\n/).filter((line) => line.trim().length > 0);
+  if (lines.length < 2) return { headers: [], rows: [] };
+
+  const headers = lines[0].split(",").map((h) => h.trim());
+  const rows = lines.slice(1).map((line) => {
+    const cols = line.split(",");
+    const row = {};
+    headers.forEach((h, idx) => {
+      row[h] = cols[idx] !== undefined ? cols[idx].trim() : "";
+    });
+    return row;
+  });
+
+  return { headers, rows };
+}
+
 export default function DataUploader({ onDatasetChange }) {
-  const [preview, setPreview] = useState(null);
+  const [fileName, setFileName] = useState("");
+  const [columnNames, setColumnNames] = useState([]);
+  const [rows, setRows] = useState([]);
   const [targetColumn, setTargetColumn] = useState("");
+  const [featureColumns, setFeatureColumns] = useState([]);
   const [error, setError] = useState(null);
 
-  const handleFile = (e) => {
+  const handleFile = async (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
 
     setError(null);
+    setFileName(file.name);
 
-    if (!file.name.toLowerCase().endsWith(".csv")) {
-      setError("Please upload a .csv file (Excel → Save As → CSV).");
+    const text = await file.text();
+    const { headers, rows: parsedRows } = parseCsv(text);
+
+    if (!headers.length || !parsedRows.length) {
+      setError("Could not parse CSV (no header or no rows).");
+      setColumnNames([]);
+      setRows([]);
       return;
     }
 
-    const reader = new FileReader();
-    reader.onload = (ev) => {
-      const text = ev.target.result;
-      const rows = text
-        .split(/\r?\n/)
-        .map((line) => line.trim())
-        .filter((line) => line.length > 0);
+    const defaultTarget = headers[headers.length - 1];
+    const defaultFeatures = headers.slice(0, -1);
 
-      if (rows.length < 2) {
-        setError("Not enough rows in CSV.");
-        return;
-      }
+    setColumnNames(headers);
+    setRows(parsedRows);
+    setTargetColumn(defaultTarget);
+    setFeatureColumns(defaultFeatures);
 
-      const header = rows[0].split(",").map((h) => h.trim());
-      const dataRows = rows.slice(1).map((row) => row.split(","));
-
-      const samples = dataRows
-        .slice(0, 200)
-        .map((cols) => {
-          const obj = {};
-          header.forEach((name, idx) => {
-            const raw = cols[idx] ?? "";
-            const num = Number(raw);
-            obj[name] = Number.isFinite(num) ? num : raw;
-          });
-          return obj;
-        });
-
-      setPreview({ header, samples });
-      const defaultTarget = header[header.length - 1] || "";
-      setTargetColumn(defaultTarget);
-      onDatasetChange?.({
-        columnNames: header,
-        targetColumn: defaultTarget,
-        rows: samples,
-      });
-    };
-
-    reader.onerror = () => setError("Failed to read file.");
-    reader.readAsText(file);
+    onDatasetChange?.({
+      columnNames: headers,
+      targetColumn: defaultTarget,
+      featureColumns: defaultFeatures,
+      rows: parsedRows,
+    });
   };
 
   const handleTargetChange = (e) => {
-    const value = e.target.value;
-    setTargetColumn(value);
-    if (preview) {
-      onDatasetChange?.({
-        columnNames: preview.header,
-        targetColumn: value,
-        rows: preview.samples,
-      });
-    }
+    const newTarget = e.target.value;
+    // Remove new target from feature columns if it was there
+    const nextFeatureColumns = featureColumns.filter((c) => c !== newTarget);
+
+    setTargetColumn(newTarget);
+    setFeatureColumns(nextFeatureColumns);
+
+    onDatasetChange?.({
+      columnNames,
+      targetColumn: newTarget,
+      featureColumns: nextFeatureColumns,
+      rows,
+    });
   };
 
+  const toggleFeatureColumn = (col) => {
+    if (col === targetColumn) return; // safety: can't be both feature and target
+
+    // Compute next featureColumns based on the current state
+    const nextFeatureColumns = featureColumns.includes(col)
+      ? featureColumns.filter((c) => c !== col)
+      : [...featureColumns, col];
+
+    setFeatureColumns(nextFeatureColumns);
+
+    // Now safely notify parent AFTER state update was scheduled,
+    // not inside a state updater (avoids the React warning).
+    onDatasetChange?.({
+      columnNames,
+      targetColumn,
+      featureColumns: nextFeatureColumns,
+      rows,
+    });
+  };
+
+  const hasData = columnNames.length > 0 && rows.length > 0;
+
   return (
-    <div className="rounded-2xl border border-slate-800 bg-slate-900/60 p-4 space-y-3 text-xs sm:text-sm">
-      <div className="flex items-center justify-between gap-2">
+    <div className="rounded-2xl border border-slate-800 bg-slate-900/60 p-5 space-y-3">
+      <div className="flex items-center justify-between">
         <div>
-          <h2 className="text-sm font-semibold text-slate-100">Dataset</h2>
+          <h2 className="text-lg font-medium">Dataset</h2>
           <p className="text-xs text-slate-400">
-            Upload a CSV (Excel → Save As → CSV) and pick the label column.
+            Upload a CSV, then choose the dependent and independent variables.
           </p>
         </div>
-        <label className="inline-flex cursor-pointer items-center rounded-lg bg-slate-800 px-3 py-1.5 text-xs font-semibold text-slate-100 hover:bg-slate-700">
-          Choose CSV
+        <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-slate-700 bg-slate-950 px-3 py-1.5 text-xs font-semibold text-slate-100 hover:bg-slate-900">
+          <span>Upload CSV</span>
           <input
             type="file"
-            accept=".csv"
+            accept=".csv,text/csv"
             className="hidden"
             onChange={handleFile}
           />
         </label>
       </div>
 
+      {fileName && (
+        <p className="text-xs text-slate-400">
+          Loaded:{" "}
+          <span className="font-mono text-slate-200">{fileName}</span>
+        </p>
+      )}
+
       {error && (
-        <div className="rounded-md border border-red-500/40 bg-red-900/30 px-2 py-1 text-xs text-red-100">
+        <div className="rounded-xl border border-red-500/40 bg-red-900/30 px-3 py-2 text-xs text-red-100">
           {error}
         </div>
       )}
 
-      {preview && (
-        <div className="space-y-2">
-          <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-            <div className="text-xs text-slate-300">
-              Columns:{" "}
-              <span className="font-mono text-sky-300">
-                {preview.header.join(", ")}
+      {hasData && (
+        <div className="space-y-4 text-xs">
+          {/* Target selection */}
+          <div className="rounded-xl border border-slate-800 bg-slate-950/80 p-3 space-y-2">
+            <div className="flex items-center justify-between">
+              <span className="font-semibold text-slate-100">
+                Dependent variable (target)
+              </span>
+              <span className="text-[10px] uppercase tracking-wide text-slate-500">
+                What to predict
               </span>
             </div>
-            <label className="flex items-center gap-2 text-xs text-slate-200">
-              Target column:
+            <label className="flex flex-col gap-1">
+              <span className="text-[11px] text-slate-400">
+                Target column
+              </span>
               <select
                 value={targetColumn}
                 onChange={handleTargetChange}
-                className="rounded-lg border border-slate-700 bg-slate-900 px-2 py-1 text-xs text-slate-100"
+                className="w-full rounded-lg border border-slate-700 bg-slate-900 px-2 py-1 text-xs text-slate-100"
               >
-                {preview.header.map((h) => (
-                  <option key={h} value={h}>
-                    {h}
+                {columnNames.map((col) => (
+                  <option key={col} value={col}>
+                    {col}
                   </option>
                 ))}
               </select>
+              <p className="text-[10px] text-slate-500">
+                This is the column the model will try to{" "}
+                <span className="font-semibold">predict</span>. In the
+                current neural network mode, it should be encoded as
+                integer class labels (0, 1, 2, …) for classification.
+              </p>
             </label>
           </div>
 
-          <div className="max-h-40 overflow-auto rounded-lg border border-slate-800 bg-slate-950/70">
-            <table className="min-w-full text-[11px]">
-              <thead className="bg-slate-900/80 border-b border-slate-800">
-                <tr>
-                  {preview.header.map((h) => (
-                    <th
-                      key={h}
-                      className="px-2 py-1 text-left font-semibold text-slate-200"
-                    >
-                      {h}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {preview.samples.slice(0, 10).map((row, idx) => (
-                  <tr
-                    key={idx}
-                    className={
-                      idx % 2 === 0 ? "bg-slate-900/40" : "bg-slate-900/10"
-                    }
+          {/* Feature selection */}
+          <div className="rounded-xl border border-slate-800 bg-slate-950/80 p-3 space-y-2">
+            <div className="flex items-center justify-between">
+              <span className="font-semibold text-slate-100">
+                Independent variables (features)
+              </span>
+              <span className="text-[10px] uppercase tracking-wide text-slate-500">
+                Inputs used to predict
+              </span>
+            </div>
+            <p className="text-[10px] text-slate-500">
+              Select which columns act as{" "}
+              <span className="font-semibold">inputs</span> for the
+              model. These are the values you&apos;ll provide later when
+              asking the model to make a prediction.
+            </p>
+            <div className="mt-1 grid grid-cols-2 gap-1 sm:grid-cols-3">
+              {columnNames.map((col) => {
+                const disabled = col === targetColumn;
+                const checked = featureColumns.includes(col);
+                return (
+                  <label
+                    key={col}
+                    className={`flex items-center gap-1 rounded-lg border px-2 py-1 text-[11px] ${
+                      disabled
+                        ? "border-slate-700 bg-slate-900/50 text-slate-500"
+                        : checked
+                        ? "border-sky-500 bg-sky-500/10 text-sky-100"
+                        : "border-slate-700 bg-slate-900 text-slate-200"
+                    }`}
                   >
-                    {preview.header.map((h) => (
-                      <td key={h} className="px-2 py-1 text-slate-200">
-                        {row[h]}
-                      </td>
-                    ))}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+                    <input
+                      type="checkbox"
+                      disabled={disabled}
+                      checked={checked && !disabled}
+                      onChange={() => toggleFeatureColumn(col)}
+                      className="h-3 w-3 accent-sky-400"
+                    />
+                    <span className="truncate">{col}</span>
+                  </label>
+                );
+              })}
+            </div>
           </div>
 
-          <p className="text-[11px] text-slate-500">
-            For this prototype, only the first 200 rows are sent to the backend.
-          </p>
+          {/* Tiny preview */}
+          <div className="rounded-xl border border-slate-800 bg-slate-950/70 p-3 space-y-2">
+            <div className="flex items-center justify-between">
+              <span className="font-semibold text-slate-100">
+                Preview (first 5 rows)
+              </span>
+              <span className="text-[10px] text-slate-500">
+                {rows.length} rows · {columnNames.length} columns
+              </span>
+            </div>
+            <div className="max-h-40 overflow-auto rounded-lg border border-slate-800">
+              <table className="min-w-full text-[11px]">
+                <thead className="bg-slate-900/90">
+                  <tr>
+                    {columnNames.map((col) => (
+                      <th
+                        key={col}
+                        className="px-2 py-1 text-left font-semibold text-slate-200"
+                      >
+                        {col}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {rows.slice(0, 5).map((row, idx) => (
+                    <tr
+                      key={idx}
+                      className={
+                        idx % 2 === 0
+                          ? "bg-slate-900/40"
+                          : "bg-slate-900/10"
+                      }
+                    >
+                      {columnNames.map((col) => (
+                        <td
+                          key={col}
+                          className="px-2 py-1 text-slate-200"
+                        >
+                          {String(row[col] ?? "")}
+                        </td>
+                      ))}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
         </div>
       )}
     </div>

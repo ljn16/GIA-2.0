@@ -1,7 +1,7 @@
 import "../styles/globals.css";
 
 export const metadata = {
-  title: "Experiment Builder – Neural Nets & ML",
+  title: "GIA2",
   description: "Visual experiment builder using Next.js, Tailwind, FastAPI, PyTorch, and scikit-learn",
 };
 
